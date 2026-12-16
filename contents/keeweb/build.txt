@@ -19,6 +19,9 @@ Local modifications to the upstream single-file build:
   the modified main script. style-src-attr 'unsafe-inline' added
   because the app sets inline style attributes at runtime; style
   elements remain hash-restricted.
+- index.html: transfer helper escapes the seed label before inserting
+  it as HTML, and the import-complete notification is posted only on
+  http(s) with the origin pinned (no wildcard target on file:).
 - index.html: manifest link removed, as in the previous bundle.
 - config.json, plugins/translations/ja/: local files, unchanged.
 - service-worker.js, update.json: upstream 1.18.9, unmodified.

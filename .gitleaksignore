@@ -12,3 +12,10 @@
 3ec33ae77814b2501a88b311a02ff82b08f27fc4:tests/security/recipe-v6-restore-compat.fixtures.json:generic-api-key:428
 3ec33ae77814b2501a88b311a02ff82b08f27fc4:tests/security/recipe-v6-restore-compat.fixtures.json:generic-api-key:522
 3ec33ae77814b2501a88b311a02ff82b08f27fc4:tests/security/recipe-v6-restore-compat.fixtures.json:generic-api-key:616
+
+# Bundled KeeWeb 1.18.9 single-file build: flagged strings are inside the
+# upstream minified bundle (contents/keeweb/index.html), not credentials
+# belonging to this project. Verified against the upstream release asset
+# (SHA-256 recorded in contents/keeweb/build.txt).
+3780346c58eaf6a31a73578b5ba2dc83f2421d55:contents/keeweb/index.html:dropbox-api-token:139
+3780346c58eaf6a31a73578b5ba2dc83f2421d55:contents/keeweb/index.html:generic-api-key:139

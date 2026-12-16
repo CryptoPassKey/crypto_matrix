@@ -1,6 +1,0 @@
-# The bundled KeeWeb single-file build under contents/keeweb/ is vendored
-# upstream minified code (see contents/keeweb/build.txt for provenance).
-# It is excluded from CodeQL analysis; local modifications are limited to
-# the documented transfer helper, locale and style blocks.
-paths-ignore:
-  - contents/keeweb

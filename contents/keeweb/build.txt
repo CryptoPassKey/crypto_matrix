@@ -1,2 +1,24 @@
-dfc6201285ec1dfecd2e8f80363d82811e75bc6d
-Sun Jul 18 14:53:18 UTC 2021
+KeeWeb 1.18.9 (pre-release)
+Source: https://github.com/keeweb/keeweb/releases/tag/v1.18.9
+Asset: KeeWeb-1.18.9.html.zip
+Asset SHA-256: f974789f33722287574ba897e13b62379ca6bf89ca0759c4d795f44e41a5e9a9
+Bundled: 2026-12-17
+
+Local modifications to the upstream single-file build:
+- index.html: kw-config points to config.json (Japanese locale, cloud
+  storage providers disabled), with a file: protocol fallback script.
+- index.html: additional style block hiding cloud storage providers and
+  adjusting the password generator popup.
+- index.html: built-in locale strings replaced with Japanese; the
+  Japanese translation plugin under plugins/translations/ja/ is kept.
+- index.html: the app model, events, ProtectedValue and app view are
+  exposed on window.kw for the transfer helper scripts appended to the
+  body (cm_pending_entry / cm_pending_master_pass and related keys).
+- index.html: Content-Security-Policy kept from upstream; SHA-512
+  hashes added for the local script/style blocks and recomputed for
+  the modified main script. style-src-attr 'unsafe-inline' added
+  because the app sets inline style attributes at runtime; style
+  elements remain hash-restricted.
+- index.html: manifest link removed, as in the previous bundle.
+- config.json, plugins/translations/ja/: local files, unchanged.
+- service-worker.js, update.json: upstream 1.18.9, unmodified.

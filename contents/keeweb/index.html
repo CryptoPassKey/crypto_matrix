@@ -1,4 +1,4 @@
-<!DOCTYPE html><html><head lang="en"><meta charset="UTF-8"><title>KeeWeb</title><meta http-equiv="Content-Security-Policy" content=" default-src 'self'; font-src data:; script-src 'sha512-3YRf2WffNbn7aIZGmx5gFzjYU6PB7aWOM9/q9mYEM9uzfo3AaHRI6/HDFHv6K8O3Mvx0uPHqUupSF+F5mEIasQ==' 'sha512-yNM7ukWdVcCIRUHSVszdGZJNKHU/CNeZBAhwjsMG7Sy/bO2ZRE11wFkiaU91hOh60l7S5XGfx5+lcpjaYuwCZg==' 'sha512-LcpNMgksybVO5kRGQrenY9Rmd6QpGZhRujYZPyw6lD3A/mnJ0qQJe9YChTjdXYQ6LEgrvyw1+xcQBWpb2MvKRg==' 'sha512-Qf+qaVpOrrf4SvF2puYrhD8iKawDYIgL+yYNsTq6JIvht13hx82uUBsX87eirny/9oUhycMsg8CSpX0bAQp/VQ==' 'unsafe-eval'; style-src 'sha512-OxwsPd/uE7tmy2XKigrTVYGmZ+Be2sXOqGFAU4T8Up+sarIIoZz86hkcXiVKobZTkBkB1J3Bhu6If1KKZblIMg==' 'sha512-NhDyYZ/pLoZcMJPpGZGw/dDDgBum+SHO17puqKlvNzEebsCJvNFGhzHNXhHC8AUNZEMMcrTYl1dtihx+hAAQ/A==' blob:; style-src-attr 'unsafe-inline'; connect-src 'self' ws: https:; child-src 'self' blob:; worker-src 'self' blob:; img-src 'self' data: blob: https://services.keeweb.info/; object-src 'none'; form-action 'none'; "><meta name="application-name" content="KeeWeb"><meta name="kw-config" content="config.json"><script>if(location.protocol==="file:"){var m=document.querySelector("meta[name=\"kw-config\"]");if(m)m.content="(kw-config)";}</script>
+<!DOCTYPE html><html><head lang="en"><meta charset="UTF-8"><title>KeeWeb</title><meta http-equiv="Content-Security-Policy" content=" default-src 'self'; font-src data:; script-src 'sha512-3YRf2WffNbn7aIZGmx5gFzjYU6PB7aWOM9/q9mYEM9uzfo3AaHRI6/HDFHv6K8O3Mvx0uPHqUupSF+F5mEIasQ==' 'sha512-yNM7ukWdVcCIRUHSVszdGZJNKHU/CNeZBAhwjsMG7Sy/bO2ZRE11wFkiaU91hOh60l7S5XGfx5+lcpjaYuwCZg==' 'sha512-ATdmKtl5ivOPPbTPwGyJAkuLa0/q4GuzI748EmFWIZfUKwLcYJZZNG513L0Y/a7iLTgRbPG2AQLLkiPekYuvOw==' 'sha512-Qf+qaVpOrrf4SvF2puYrhD8iKawDYIgL+yYNsTq6JIvht13hx82uUBsX87eirny/9oUhycMsg8CSpX0bAQp/VQ==' 'unsafe-eval'; style-src 'sha512-OxwsPd/uE7tmy2XKigrTVYGmZ+Be2sXOqGFAU4T8Up+sarIIoZz86hkcXiVKobZTkBkB1J3Bhu6If1KKZblIMg==' 'sha512-NhDyYZ/pLoZcMJPpGZGw/dDDgBum+SHO17puqKlvNzEebsCJvNFGhzHNXhHC8AUNZEMMcrTYl1dtihx+hAAQ/A==' blob:; style-src-attr 'unsafe-inline'; connect-src 'self' ws: https:; child-src 'self' blob:; worker-src 'self' blob:; img-src 'self' data: blob: https://services.keeweb.info/; object-src 'none'; form-action 'none'; "><meta name="application-name" content="KeeWeb"><meta name="kw-config" content="config.json"><script>if(location.protocol==="file:"){var m=document.querySelector("meta[name=\"kw-config\"]");if(m)m.content="(kw-config)";}</script>
 <style>
 /* Hide unusable cloud storage providers */
 .open__icon[data-storage="gdrive"],
@@ -918,8 +918,10 @@ body.kw-generator-focus-mode .gen {
           localStorage.setItem('cm_pending_generated_password', rawPayload);
           // Prefer a direct same-origin message; localStorage remains the fallback
           // for browser cases where the opener is unavailable or background-throttled.
+          // Post only on http(s), where the origin can be pinned; on file: the
+          // origin is opaque, so rely on the localStorage fallback alone.
           try {
-            if (window.opener && !window.opener.closed) {
+            if (window.opener && !window.opener.closed && /^https?:$/.test(window.location.protocol)) {
               window.opener.postMessage({ type: 'CM_APPLY_GENERATED_PASSWORD', payload: payload }, window.location.origin);
             }
           } catch (_) {}

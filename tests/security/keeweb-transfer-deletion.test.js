@@ -57,6 +57,13 @@ function staticChecks() {
     readFn.includes('_expiresAt') && readFn.includes('localStorage.removeItem'));
   check('keeweb: completePendingTransfer が本体へ完了を通知する',
     html.includes("type:'KEEWEB_IMPORT_COMPLETE'") || html.includes('KEEWEB_IMPORT_COMPLETE'));
+  // 生成パスワードの opener 送信は http(s) のときだけ（file: では origin を
+  // 固定できないため localStorage フォールバックのみ）。
+  const applyIdx = html.indexOf("type: 'CM_APPLY_GENERATED_PASSWORD'");
+  check('keeweb: 生成パスワード送信箇所が存在する', applyIdx >= 0);
+  const applyGuard = html.slice(Math.max(0, applyIdx - 400), applyIdx);
+  check('keeweb: 生成パスワード送信に http(s) ガードがある',
+    applyGuard.includes('/^https?:$/.test(window.location.protocol)'));
 }
 
 async function loadPage(store) {

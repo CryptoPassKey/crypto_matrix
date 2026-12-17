@@ -85,17 +85,28 @@ function matchBalanced(src, openIdx) {
   const close = open === '(' ? ')' : '}';
   let depth = 0;
   let prev = '';
+  let prevWord = '';
   for (let i = openIdx; i < src.length; i++) {
     const c = src[i];
+    // A '/' starts a regex literal only where a value cannot precede it:
+    // after an operator/opening delimiter, or after a keyword such as
+    // `return`. After an identifier, number, ')' or ']' it is division.
+    // (Known limit: this is a scanner, not a full parser; the guard checks
+    // below pin the exact condition text so a mis-scan cannot silently
+    // widen what passes.)
     if (c === "'" || c === '"' || c === '`' ||
         (c === '/' && (src[i + 1] === '/' || src[i + 1] === '*' ||
-                       '(:,=!&|?{;'.includes(prev)))) {
+                       '(:,=!&|?{;+-*%<>^~'.includes(prev) ||
+                       /^(return|typeof|case|delete|void|in|of|instanceof|new|yield|await|else|do)$/.test(prevWord)))) {
       i = skipLiteral(src, i) - 1;
       prev = 'x';
+      prevWord = '';
       continue;
     }
     if (c === open) depth++;
     else if (c === close) { depth--; if (depth === 0) return i; }
+    if (/[A-Za-z_$]/.test(c)) prevWord += c;
+    else if (!/\s/.test(c)) prevWord = '';
     if (!/\s/.test(c)) prev = c;
   }
   return -1;
@@ -159,15 +170,38 @@ function staticChecks() {
     }
   }
   check('keeweb: 生成パスワード送信の宛先は window.location.origin 固定', originFixed);
-  const guardBlock = ifBlocks(html).find((b) => {
-    const cond = squash(b.cond);
-    return cond.includes('window.opener&&') &&
-      cond.includes('!window.opener.closed') &&
-      cond.includes('/^https?:$/.test(window.location.protocol)') &&
-      sendIdx > b.start && sendIdx < b.end;
-  });
+  // The guard condition must match exactly (modulo whitespace): substring
+  // checks would let a weakened condition such as `... || true` or a
+  // negated protocol test pass.
+  const GUARD_COND = 'window.opener&&!window.opener.closed&&' +
+    '/^https?:$/.test(window.location.protocol)';
+  const blocks = ifBlocks(html);
+  const guardBlock = blocks.find((b) =>
+    squash(b.cond) === GUARD_COND && sendIdx > b.start && sendIdx < b.end);
   check('keeweb: 生成パスワード送信は opener/http(s) ガードの内側だけ',
     Boolean(guardBlock));
+  // Every opener send in the file (the completion notice and the generated
+  // password) must sit inside that exact guard with a pinned origin, and
+  // there must be no other postMessage call in the helper (body) script:
+  // an extra send outside the guard, nested or not, fails here.
+  const openerSends = [...html.matchAll(/window\.opener\.postMessage\(/g)]
+    .map((m) => m.index);
+  check('keeweb: opener への送信は完了通知と生成パスワードの2か所だけ',
+    openerSends.length === 2);
+  check('keeweb: 全ての opener 送信がガード内側で宛先固定',
+    openerSends.every((idx) => {
+      const argsOpen = html.indexOf('(', idx);
+      const argsClose = matchBalanced(html, argsOpen);
+      const pinned = argsClose > idx &&
+        squash(html.slice(argsOpen, argsClose + 1))
+          .endsWith(',window.location.origin)');
+      const guarded = blocks.some((b) =>
+        squash(b.cond) === GUARD_COND && idx > b.start && idx < b.end);
+      return pinned && guarded;
+    }));
+  const bodyScript = html.slice(html.indexOf('<body'));
+  check('keeweb: ヘルパー内にガード外の postMessage がない',
+    (bodyScript.match(/postMessage\s*\(/g) || []).length === 2);
 }
 
 async function loadPage(store) {

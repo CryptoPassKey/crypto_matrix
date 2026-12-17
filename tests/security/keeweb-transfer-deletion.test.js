@@ -41,6 +41,98 @@ function check(name, cond) {
 }
 
 // --- 3) KeeWeb 側の静的契約 ---
+
+// Structural scan helpers: walk the source skipping strings, comments and
+// regex literals, and match balanced () / {} pairs. This checks the actual
+// nesting relationship between a guard condition and the statement inside
+// it, instead of relying on one large regular expression over the source
+// (which breaks on harmless reformatting). No parser dependency needed.
+function skipLiteral(src, i) {
+  const c = src[i];
+  if (c === "'" || c === '"' || c === '`') {
+    for (let j = i + 1; j < src.length; j++) {
+      if (src[j] === '\\') j++;
+      else if (src[j] === c) return j + 1;
+    }
+    return src.length;
+  }
+  if (c === '/' && src[i + 1] === '/') {
+    const e = src.indexOf('\n', i);
+    return e < 0 ? src.length : e + 1;
+  }
+  if (c === '/' && src[i + 1] === '*') {
+    const e = src.indexOf('*/', i + 2);
+    return e < 0 ? src.length : e + 2;
+  }
+  if (c === '/') { // regex literal (caller decides it is not division)
+    let inClass = false;
+    for (let j = i + 1; j < src.length; j++) {
+      if (src[j] === '\\') j++;
+      else if (src[j] === '[') inClass = true;
+      else if (src[j] === ']') inClass = false;
+      else if (src[j] === '/' && !inClass) {
+        let k = j + 1;
+        while (k < src.length && /[a-z]/i.test(src[k])) k++;
+        return k;
+      } else if (src[j] === '\n') break;
+    }
+  }
+  return i + 1;
+}
+
+function matchBalanced(src, openIdx) {
+  const open = src[openIdx];
+  const close = open === '(' ? ')' : '}';
+  let depth = 0;
+  let prev = '';
+  let prevWord = '';
+  for (let i = openIdx; i < src.length; i++) {
+    const c = src[i];
+    // A '/' starts a regex literal only where a value cannot precede it:
+    // after an operator/opening delimiter, or after a keyword such as
+    // `return`. After an identifier, number, ')' or ']' it is division.
+    // (Known limit: this is a scanner, not a full parser; the guard checks
+    // below pin the exact condition text so a mis-scan cannot silently
+    // widen what passes.)
+    if (c === "'" || c === '"' || c === '`' ||
+        (c === '/' && (src[i + 1] === '/' || src[i + 1] === '*' ||
+                       '(:,=!&|?{;+-*%<>^~'.includes(prev) ||
+                       /^(return|typeof|case|delete|void|in|of|instanceof|new|yield|await|else|do)$/.test(prevWord)))) {
+      i = skipLiteral(src, i) - 1;
+      prev = 'x';
+      prevWord = '';
+      continue;
+    }
+    if (c === open) depth++;
+    else if (c === close) { depth--; if (depth === 0) return i; }
+    if (/[A-Za-z_$]/.test(c)) prevWord += c;
+    else if (!/\s/.test(c)) prevWord = '';
+    if (!/\s/.test(c)) prev = c;
+  }
+  return -1;
+}
+
+// All `if (cond) { ... }` blocks as {cond, start, end} (block body range).
+function ifBlocks(src) {
+  const blocks = [];
+  const re = /\bif\s*\(/g;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    const condOpen = src.indexOf('(', m.index);
+    const condClose = matchBalanced(src, condOpen);
+    if (condClose < 0) continue;
+    let j = condClose + 1;
+    while (j < src.length && /\s/.test(src[j])) j++;
+    if (src[j] !== '{') continue;
+    const blockClose = matchBalanced(src, j);
+    if (blockClose < 0) continue;
+    blocks.push({ cond: src.slice(condOpen + 1, condClose), start: j, end: blockClose });
+  }
+  return blocks;
+}
+
+const squash = (s) => s.replace(/\s+/g, '');
+
 function staticChecks() {
   const html = fs.readFileSync(path.join(CONTENTS, 'keeweb', 'index.html'), 'utf8');
   for (const key of ['cm_pending_master_pass', 'cm_pending_keyfile', 'cm_pending_entry']) {
@@ -58,12 +150,58 @@ function staticChecks() {
   check('keeweb: completePendingTransfer が本体へ完了を通知する',
     html.includes("type:'KEEWEB_IMPORT_COMPLETE'") || html.includes('KEEWEB_IMPORT_COMPLETE'));
   // 生成パスワードの opener 送信は http(s) のときだけ（file: では origin を
-  // 固定できないため localStorage フォールバックのみ）。
-  const applyIdx = html.indexOf("type: 'CM_APPLY_GENERATED_PASSWORD'");
-  check('keeweb: 生成パスワード送信箇所が存在する', applyIdx >= 0);
-  const applyGuard = html.slice(Math.max(0, applyIdx - 400), applyIdx);
-  check('keeweb: 生成パスワード送信に http(s) ガードがある',
-    applyGuard.includes('/^https?:$/.test(window.location.protocol)'));
+  // 固定できないため localStorage フォールバックのみ）。ガード条件と
+  // postMessage の対応関係そのものを検査する（近傍に文字列があるだけでは
+  // 通らない）。
+  const applySends = html.match(/CM_APPLY_GENERATED_PASSWORD/g) || [];
+  check('keeweb: 生成パスワード送信箇所は1か所だけ', applySends.length === 1);
+  // Locate the single send, verify its targetOrigin argument, then verify
+  // structurally that it sits inside an if-block whose condition checks
+  // opener presence, opener.closed and the http(s) protocol.
+  const applyIdx = html.indexOf('CM_APPLY_GENERATED_PASSWORD');
+  const sendIdx = html.lastIndexOf('window.opener.postMessage(', applyIdx);
+  let originFixed = false;
+  if (sendIdx >= 0) {
+    const argsOpen = html.indexOf('(', sendIdx);
+    const argsClose = matchBalanced(html, argsOpen);
+    if (argsClose > applyIdx) {
+      originFixed = squash(html.slice(argsOpen, argsClose + 1))
+        .endsWith(',window.location.origin)');
+    }
+  }
+  check('keeweb: 生成パスワード送信の宛先は window.location.origin 固定', originFixed);
+  // The guard condition must match exactly (modulo whitespace): substring
+  // checks would let a weakened condition such as `... || true` or a
+  // negated protocol test pass.
+  const GUARD_COND = 'window.opener&&!window.opener.closed&&' +
+    '/^https?:$/.test(window.location.protocol)';
+  const blocks = ifBlocks(html);
+  const guardBlock = blocks.find((b) =>
+    squash(b.cond) === GUARD_COND && sendIdx > b.start && sendIdx < b.end);
+  check('keeweb: 生成パスワード送信は opener/http(s) ガードの内側だけ',
+    Boolean(guardBlock));
+  // Every opener send in the file (the completion notice and the generated
+  // password) must sit inside that exact guard with a pinned origin, and
+  // there must be no other postMessage call in the helper (body) script:
+  // an extra send outside the guard, nested or not, fails here.
+  const openerSends = [...html.matchAll(/window\.opener\.postMessage\(/g)]
+    .map((m) => m.index);
+  check('keeweb: opener への送信は完了通知と生成パスワードの2か所だけ',
+    openerSends.length === 2);
+  check('keeweb: 全ての opener 送信がガード内側で宛先固定',
+    openerSends.every((idx) => {
+      const argsOpen = html.indexOf('(', idx);
+      const argsClose = matchBalanced(html, argsOpen);
+      const pinned = argsClose > idx &&
+        squash(html.slice(argsOpen, argsClose + 1))
+          .endsWith(',window.location.origin)');
+      const guarded = blocks.some((b) =>
+        squash(b.cond) === GUARD_COND && idx > b.start && idx < b.end);
+      return pinned && guarded;
+    }));
+  const bodyScript = html.slice(html.indexOf('<body'));
+  check('keeweb: ヘルパー内にガード外の postMessage がない',
+    (bodyScript.match(/postMessage\s*\(/g) || []).length === 2);
 }
 
 async function loadPage(store) {

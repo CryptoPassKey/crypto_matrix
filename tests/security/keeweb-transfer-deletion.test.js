@@ -58,12 +58,14 @@ function staticChecks() {
   check('keeweb: completePendingTransfer が本体へ完了を通知する',
     html.includes("type:'KEEWEB_IMPORT_COMPLETE'") || html.includes('KEEWEB_IMPORT_COMPLETE'));
   // 生成パスワードの opener 送信は http(s) のときだけ（file: では origin を
-  // 固定できないため localStorage フォールバックのみ）。
-  const applyIdx = html.indexOf("type: 'CM_APPLY_GENERATED_PASSWORD'");
-  check('keeweb: 生成パスワード送信箇所が存在する', applyIdx >= 0);
-  const applyGuard = html.slice(Math.max(0, applyIdx - 400), applyIdx);
-  check('keeweb: 生成パスワード送信に http(s) ガードがある',
-    applyGuard.includes('/^https?:$/.test(window.location.protocol)'));
+  // 固定できないため localStorage フォールバックのみ）。ガード条件と
+  // postMessage の対応関係そのものを検査する（近傍に文字列があるだけでは
+  // 通らない）。
+  const applySends = html.match(/CM_APPLY_GENERATED_PASSWORD/g) || [];
+  check('keeweb: 生成パスワード送信箇所は1か所だけ', applySends.length === 1);
+  const guardedApply = /if\s*\(\s*window\.opener\s*&&\s*!window\.opener\.closed\s*&&\s*\/\^https\?:\$\/\.test\(\s*window\.location\.protocol\s*\)\s*\)\s*\{\s*window\.opener\.postMessage\(\s*\{\s*type:\s*'CM_APPLY_GENERATED_PASSWORD'[\s\S]*?\}\s*,\s*window\.location\.origin\s*\)/;
+  check('keeweb: 生成パスワード送信は http(s) ガードの内側で origin 固定',
+    guardedApply.test(html));
 }
 
 async function loadPage(store) {

@@ -83,10 +83,29 @@ function checkKeeWebHashes() {
     if (sources.includes("'unsafe-inline'")) {
       throw new Error(file + ': ' + directive + " must pin hashes, not 'unsafe-inline'");
     }
-    const listed = sources
-      .filter((s) => /^'sha(256|384|512)-/.test(s))
-      .map((s) => s.slice(1, -1))
-      .sort();
+    // Design: SHA-512 only. CSP hash sources are base64 digests
+    // ('sha512-<base64>'), and the verification below computes the same
+    // representation, so the two sides always compare like with like.
+    // A hash source in any other algorithm (or a malformed base64
+    // digest) is rejected outright instead of silently never matching.
+    const listed = [];
+    for (const s of sources) {
+      const m = /^'sha(\d+)-([A-Za-z0-9+/]+={0,2})'$/.exec(s);
+      if (!m) {
+        if (/^'sha/.test(s)) {
+          throw new Error(file + ': ' + directive + ' has a malformed hash source ' + s.slice(0, 24) + '...');
+        }
+        continue;
+      }
+      if (m[1] !== '512') {
+        throw new Error(file + ': ' + directive + ' must use sha512 hashes only, found sha' + m[1]);
+      }
+      if (m[2].length !== 88 || Buffer.from(m[2], 'base64').length !== 64) {
+        throw new Error(file + ': ' + directive + ' sha512 hash is not a 64-byte base64 digest');
+      }
+      listed.push('sha512-' + m[2]);
+    }
+    listed.sort();
     const actual = blocks[tag]
       .map((body) => 'sha512-' + crypto.createHash('sha512').update(body, 'utf8').digest('base64'))
       .sort();

@@ -3608,6 +3608,7 @@ document.addEventListener('DOMContentLoaded', () => {
  }
 
  async function generateKeePassXmlKeyfile({seedNum,password='',passkeyFactor=null,passkeyCred=null}){
+  seedNum=parseSeedValue(seedNum);
   const enc=new TextEncoder();
   const ikm=enc.encode(`CRYPTOMATRIX-CARD-SEED-V3:${seedNum}`);
   let mixed=ikm;
